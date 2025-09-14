@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Sistem Absensi Online - SD Negeri 5 Bilato (DEBUG)</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+<style>
+.toast { position: fixed; top: 20px; right: 20px; background: #10B981; color: white; padding: 12px 20px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); z-index: 1000; transform: translateX(400px); transition: transform 0.3s ease-in-out; }
+.toast.show { transform: translateX(0); }
+.toast.error { background: #EF4444; }
+.toast.warning { background: #F59E0B; }
+</style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen">
+
+<!-- LOGIN -->
+<div id="loginScreen" class="min-h-screen flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
+    <h1 class="text-2xl font-bold text-gray-800 text-center mb-6">SD Negeri 5 Bilato</h1>
+    <form id="loginForm" class="space-y-4">
+      <input type="text" id="username" placeholder="Username" class="w-full border px-3 py-2 rounded" required>
+      <input type="password" id="password" placeholder="Password" class="w-full border px-3 py-2 rounded" required>
+      <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded">Masuk</button>
+    </form>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="mainApp" class="hidden">
+  <div class="p-6">
+    <h1 class="text-3xl font-bold">Dashboard</h1>
+    <p class="text-gray-600">Selamat datang, <span id="userName"></span> (<span id="userRoleHeader"></span>)</p>
+  </div>
+</div>
+
+<script>
+/* --- Tambahkan showToast agar tidak error --- */
+function showToast(message, type = 'success') {
+  console.log('TOAST:', message, type);
+  let toast = document.createElement('div');
+  toast.className = `toast ${type} show`;
+  toast.style.cssText = 'position:fixed;top:20px;right:20px;background:#333;color:#fff;padding:10px 15px;border-radius:6px;z-index:9999;';
+  toast.textContent = message;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 3000);
+}
+
+/* --- KONFIGURASI API --- */
+const GOOGLE_SCRIPT_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbzUJBaMXzPhL3aqEEfWq3fNmnP0IUjCKsvIbcDfTx32XxWiE8ptD1TCa8PQ9ObePbw0/exec";
+const API_SECRET = "AbsensiRahasia2025!";
+let userData = [];
+let currentUser = null;
+
+/* --- FUNGSI PANGGIL API --- */
+async function callWebApp(payload) {
+  payload.secret = API_SECRET;
+  console.log("DEBUG - Payload:", payload);
+  const resp = await fetch(GOOGLE_SCRIPT_WEBAPP_URL, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload)
+  });
+  const data = await resp.json();
+  console.log("DEBUG - Response:", data);
+  return data;
+}
+
+async function getSheetData(name) {
+  return callWebApp({ action: 'getSheetData', sheetName: name });
+}
+
+/* --- LOGIN --- */
+document.getElementById('loginForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+
+  const username = document.getElementById('username').value.trim();
+  const password = document.getElementById('password').value;
+
+  try {
+    const usersResp = await getSheetData('User');
+    if (usersResp.success && usersResp.rows) {
+      userData = usersResp.rows.map(r => ({
+        username: r.username || r.Username,
+        password: r.password || r.Password,
+        nama: r.nama || r.Nama,
+        role: r.role || r.Role,
+        status: r.status || r.Status || 'aktif'
+      }));
+    }
+  } catch (err) {
+    console.error("Gagal ambil data user:", err);
+    alert("DEBUG: Tidak bisa ambil data user. Periksa koneksi & console.");
+    return;
+  }
+
+  const user = userData.find(u =>
+    u.username?.toLowerCase() === username.toLowerCase() &&
+    u.password === password
+  );
+
+  console.log("DEBUG - userData:", userData);
+  console.log("DEBUG - User ditemukan:", user);
+
+  if (!user) {
+    alert("DEBUG: Username / Password salah. Periksa console.");
+    return showToast("Login gagal", "error");
+  }
+
+  if (user.status !== "aktif") {
+    alert("DEBUG: Akun tidak aktif. Aktifkan dulu di Google Sheet.");
+    return showToast("Akun tidak aktif", "warning");
+  }
+
+  currentUser = user;
+  document.getElementById('loginScreen').classList.add('hidden');
+  document.getElementById('mainApp').classList.remove('hidden');
+  document.getElementById('userName').textContent = currentUser.nama || currentUser.username;
+  document.getElementById('userRoleHeader').textContent = currentUser.role;
+  showToast("Login berhasil", "success");
+});
+</script>
+</body>
+</html>
